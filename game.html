@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>जेट दुर्घटना (Jet Crash Game)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            background-color: #0b0d17;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        #gameContainer {
+            position: relative;
+            box-shadow: 0 0 20px rgba(0, 217, 255, 0.4);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        canvas {
+            background: linear-gradient(to bottom, #050510, #1a1a3a);
+            display: block;
+        }
+        #uiOverlay {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 20px;
+            font-weight: bold;
+            pointer-events: none;
+            text-shadow: 0 0 5px #000;
+        }
+        #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 10, 25, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+        .hide {
+            display: none !important;
+        }
+        h1 {
+            color: #ff3366;
+            font-size: 36px;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(255, 51, 102, 0.6);
+        }
+        p {
+            font-size: 18px;
+            margin-bottom: 20px;
+            color: #ccc;
+        }
+        button {
+            padding: 12px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            background: linear-gradient(45deg, #00d9ff, #0055ff);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(0, 217, 255, 0.5);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 25px rgba(0, 217, 255, 0.8);
+        }
+        .controls-hint {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <div id="uiOverlay">
+        <div>स्कोर: <span id="scoreText">0</span></div>
+        <div>स्पीड: <span id="speedText">1x</span></div>
+    </div>
+
+    <!-- Game Over View -->
+    <div id="gameOverScreen" class="hide">
+        <h1 id="gameTitle">💥 दुर्घटना हो गई!</h1>
+        <p>आपका स्कोर: <span id="finalScore">0</span></p>
+        <button id="startBtn" onclick="startGame()">फिर से खेलें</button>
+    </div>
+
+    <canvas id="gameCanvas" width="400" height="600"></canvas>
+</div>
+
+<p class="controls-hint">👈 <b>Left/Right Arrow</b> या <b>A/D</b> कीज़ से जेट को कंट्रोल करें। Mobile पर टच करें।</p>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    const scoreText = document.getElementById('scoreText');
+    const speedText = document.getElementById('speedText');
+    const finalScore = document.getElementById('finalScore');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+
+    let gameRunning = false;
+    let score = 0;
+    let speedMultiplier = 1;
+    let frameCount = 0;
+
+    // Player Jet Object
+    const player = {
+        x: canvas.width / 2 - 20,
+        y: canvas.height - 80,
+        width: 40,
+        height: 50,
+        speed: 6,
+        dx: 0
+    };
+
+    let obstacles = [];
+    let stars = [];
+
+    // Keyboard Control Listeners
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') player.dx = -player.speed;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') player.dx = player.speed;
+    });
+
+    document.addEventListener('keyup', (e) => {
+        if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(e.key)) {
+            player.dx = 0;
+        }
+    });
+
+    // Touch Support for Mobile
+    canvas.addEventListener('touchmove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const touchX = e.touches[0].clientX - rect.left;
+        player.x = touchX - player.width / 2;
+    });
+
+    function drawPlayer() {
+        // Draw Fighter Jet body
+        ctx.fillStyle = '#00d9ff';
+        ctx.beginPath();
+        ctx.moveTo(player.x + player.width / 2, player.y); // Nose
+        ctx.lineTo(player.x + player.width, player.y + player.height); // Right wing
+        ctx.lineTo(player.x + player.width / 2, player.y + player.height - 10); // Tail inner
+        ctx.lineTo(player.x, player.y + player.height); // Left wing
+        ctx.closePath();
+        ctx.fill();
+
+        // Cockpit
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(player.x + player.width / 2, player.y + 20, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Engine Fire Thruster
+        ctx.fillStyle = Math.random() > 0.5 ? '#ff3300' : '#ff9900';
+        ctx.beginPath();
+        ctx.moveTo(player.x + player.width / 2 - 6, player.y + player.height - 5);
+        ctx.lineTo(player.x + player.width / 2 + 6, player.y + player.height - 5);
+        ctx.lineTo(player.x + player.width / 2, player.y + player.height + 15);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    function createObstacle() {
+        const size = Math.random() * 30 + 20;
+        obstacles.push({
+            x: Math.random() * (canvas.width - size),
+            y: -size,
+            width: size,
+            height: size,
+            speed: (Math.random() * 2 + 3) * speedMultiplier,
+            color: '#ff3366'
+        });
+    }
+
+    function createBackgroundStars() {
+        if (stars.length < 50) {
+            stars.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                size: Math.random() * 2,
+                speed: Math.random() * 3 + 1
+            });
+        }
+    }
+
+    function updateBackgroundStars() {
+        ctx.fillStyle = '#ffffff';
+        stars.forEach((star) => {
+            star.y += star.speed;
+            if (star.y > canvas.height) star.y = 0;
+            ctx.fillRect(star.x, star.y, star.size, star.size);
+        });
+    }
+
+    function startGame() {
+        score = 0;
+        speedMultiplier = 1;
+        obstacles = [];
+        stars = [];
+        player.x = canvas.width / 2 - 20;
+        player.dx = 0;
+        gameRunning = true;
+
+        gameOverScreen.classList.add('hide');
+        scoreText.innerText = score;
+        speedText.innerText = '1x';
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function gameOver() {
+        gameRunning = false;
+        finalScore.innerText = score;
+        gameOverScreen.classList.remove('hide');
+    }
+
+    function gameLoop() {
+        if (!gameRunning) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Stars Background
+        createBackgroundStars();
+        updateBackgroundStars();
+
+        // Player Move & Boundary Check
+        player.x += player.dx;
+        if (player.x < 0) player.x = 0;
+        if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+        drawPlayer();
+
+        // Spawn Obstacles
+        frameCount++;
+        if (frameCount % Math.max(15, Math.floor(40 / speedMultiplier)) === 0) {
+            createObstacle();
+        }
+
+        // Increase Difficulty
+        if (frameCount % 300 === 0) {
+            speedMultiplier += 0.15;
+            speedText.innerText = speedMultiplier.toFixed(1) + 'x';
+        }
+
+        // Move and Draw Obstacles
+        for (let i = 0; i < obstacles.length; i++) {
+            let obs = obstacles[i];
+            obs.y += obs.speed;
+
+            // Draw Enemy / Missile
+            ctx.fillStyle = obs.color;
+            ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+
+            // Collision Detection
+            if (
+                player.x < obs.x + obs.width &&
+                player.x + player.width > obs.x &&
+                player.y < obs.y + obs.height &&
+                player.y + player.height > obs.y
+            ) {
+                gameOver();
+                return;
+            }
+
+            // Remove passed obstacles and add score
+            if (obs.y > canvas.height) {
+                obstacles.splice(i, 1);
+                i--;
+                score += 10;
+                scoreText.innerText = score;
+            }
+        }
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // Initial Screen Setup
+    gameOverScreen.classList.remove('hide');
+    document.getElementById('gameTitle').innerText = '🚀 जेट दुर्घटना';
+</script>
+
+</body>
+</html>
+
