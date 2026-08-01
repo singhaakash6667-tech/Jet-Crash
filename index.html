@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jet Crash - Aviator Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #0b0e14;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        .game-container {
+            width: 100%;
+            max-width: 450px;
+            background: #151922;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            overflow: hidden;
+            border: 1px solid #222b38;
+        }
+        .header {
+            background: #1c222d;
+            padding: 15px;
+            text-align: center;
+            font-size: 20px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            color: #00ffcc;
+            border-bottom: 1px solid #2a3447;
+        }
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            height: 250px;
+            background: radial-gradient(circle, #1a2332 0%, #0b0e14 100%);
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .multiplier-display {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 42px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 10px rgba(0,255,204,0.5);
+        }
+        .status-text {
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 16px;
+            font-weight: bold;
+            color: #ff4757;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .controls {
+            padding: 20px;
+            background: #151922;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .bet-box {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #1c222d;
+            padding: 10px 15px;
+            border-radius: 10px;
+            border: 1px solid #2a3447;
+        }
+        .bet-box label {
+            font-size: 14px;
+            color: #8b9bb4;
+        }
+        .bet-box input {
+            background: transparent;
+            border: none;
+            color: #fff;
+            font-size: 18px;
+            font-weight: bold;
+            width: 100px;
+            text-align: right;
+            outline: none;
+        }
+        .btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+            text-transform: uppercase;
+        }
+        .btn-bet {
+            background: #ff4757;
+            color: white;
+            box-shadow: 0 4px 15px rgba(255,71,87,0.4);
+        }
+        .btn-bet:active {
+            transform: scale(0.98);
+        }
+        .btn-cashout {
+            background: #2ed573;
+            color: white;
+            box-shadow: 0 4px 15px rgba(46,213,115,0.4);
+            display: none;
+        }
+        .balance-bar {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 20px;
+            background: #10141b;
+            font-size: 14px;
+            color: #8b9bb4;
+        }
+        .balance-bar span {
+            color: #2ed573;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <div class="header">✈️ JET CRASH</div>
+        
+        <div class="balance-bar">
+            <div>Balance: ₹<span id="balance">1000</span></div>
+            <div>Profit: ₹<span id="profit">0</span></div>
+        </div>
+
+        <div class="canvas-container">
+            <div class="status-text" id="statusText">WAITING FOR NEXT ROUND</div>
+            <div class="multiplier-display" id="multiplier">1.00x</div>
+            <canvas id="gameCanvas" width="450" height="250"></canvas>
+        </div>
+
+        <div class="controls">
+            <div class="bet-box">
+                <label>Bet Amount (₹)</label>
+                <input type="number" id="betAmount" value="100" min="10">
+            </div>
+            <button class="btn btn-bet" id="actionBtn" onclick="handleButtonClick()">PLACE BET</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const multiplierEl = document.getElementById('multiplier');
+        const statusTextEl = document.getElementById('statusText');
+        const actionBtn = document.getElementById('actionBtn');
+        const balanceEl = document.getElementById('balance');
+        const profitEl = document.getElementById('profit');
+        const betInput = document.getElementById('betAmount');
+
+        let balance = 1000;
+        let currentBet = 100;
+        let gameState = 'IDLE'; 
+        let multiplier = 1.00;
+        let crashPoint = 1.00;
+        let startTime = 0;
+        let animationFrameId;
+
+        function drawGrid() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#1c222d';
+            ctx.lineWidth = 1;
+
+            for (let i = 0; i < canvas.width; i += 40) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, canvas.height);
+                ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 40) {
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(canvas.width, i);
+                ctx.stroke();
+            }
+        }
+
+        function drawCurve(progress) {
+            ctx.strokeStyle = '#00ffcc';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height);
+            ctx.quadraticCurveTo(canvas.width * 0.5, canvas.height, canvas.width * progress, canvas.height * (1 - progress));
+            ctx.stroke();
+
+            let x = canvas.width * progress;
+            let y = canvas.height * (1 - progress);
+            ctx.fillStyle = '#ff4757';
+            ctx.beginPath();
+            ctx.arc(x, y, 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function handleButtonClick() {
+            if (gameState === 'IDLE' || gameState === 'CRASHED' || gameState === 'CASHED_OUT') {
+                currentBet = parseInt(betInput.value);
+                if (isNaN(currentBet) || currentBet <= 0) {
+                    alert('Please enter a valid bet amount!');
+                    return;
+                }
+                if (currentBet > balance) {
+                    alert('Insufficient balance!');
+                    return;
+                }
+
+                balance -= currentBet;
+                balanceEl.innerText = balance;
+                profitEl.innerText = '0';
+
+                startNewRound();
+            } else if (gameState === 'RUNNING') {
+                cashOut();
+            }
+        }
+
+        function startNewRound() {
+            gameState = 'RUNNING';
+            actionBtn.innerText = 'CASH OUT';
+            actionBtn.className = 'btn btn-cashout';
+            statusTextEl.innerText = '';
+            multiplier = 1.00;
+            
+            crashPoint = parseFloat((1.01 + (Math.random() < 0.3 ? Math.random() * 0.5 : Math.random() * 5)).toFixed(2));
+            startTime = Date.now();
+
+            runGameLoop();
+        }
+
+        function runGameLoop() {
+            if (gameState !== 'RUNNING') return;
+
+            let elapsedTime = (Date.now() - startTime) / 1000;
+            multiplier = parseFloat((1.00 + elapsedTime * 0.5 * elapsedTime * 0.1).toFixed(2));
+            if (multiplier < 1.00) multiplier = 1.00;
+
+            multiplierEl.innerText = multiplier.toFixed(2) + 'x';
+
+            let progress = Math.min(elapsedTime / 10, 0.8);
+            drawGrid();
+            drawCurve(progress);
+
+            if (multiplier >= crashPoint) {
+                crashGame();
+            } else {
+                animationFrameId = requestAnimationFrame(runGameLoop);
+            }
+        }
+
+        function cashOut() {
+            if (gameState !== 'RUNNING') return;
+            gameState = 'CASHED_OUT';
+            cancelAnimationFrame(animationFrameId);
+
+            let winnings = Math.floor(currentBet * multiplier);
+            balance += winnings;
+            balanceEl.innerText = balance;
+            let profit = winnings - currentBet;
+            profitEl.innerText = profit;
+
+            statusTextEl.style.color = '#2ed573';
+            statusTextEl.innerText = `WON ₹${winnings}`;
+            
+            actionBtn.innerText = 'PLACE BET';
+            actionBtn.className = 'btn btn-bet';
+        }
+
+        function crashGame() {
+            gameState = 'CRASHED';
+            cancelAnimationFrame(animationFrameId);
+
+            statusTextEl.style.color = '#ff4757';
+            statusTextEl.innerText = 'FLEW AWAY @ ' + crashPoint.toFixed(2) + 'x';
+            multiplierEl.innerText = crashPoint.toFixed(2) + 'x';
+
+            actionBtn.innerText = 'PLACE BET';
+            actionBtn.className = 'btn btn-bet';
+        }
+
+        drawGrid();
+    </script>
+</body>
+  </html>
+  
